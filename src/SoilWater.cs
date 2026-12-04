@@ -27,6 +27,40 @@ namespace Landis.Extension.Succession.NECN
         //private static double holdingTank = 0.0;
 
 
+        /// <summary>
+        /// Actual evapotranspiration from the soil, cm, by Thornthwaite-Mather drawdown (Thornthwaite and Mather 1955).
+        /// The month's water input meets the remaining PET first; the rest of the demand draws on the plant-available
+        /// water stored at the start of the month, which falls as stored * exp(-unmet PET / available capacity).
+        /// </summary>
+        /// <param name="soilWater">Soil water after this month's rain, snowmelt, surface evaporation and storm flow, cm.</param>
+        /// <param name="startSoilWater">Soil water carried over from last month, cm.</param>
+        /// <param name="waterEmpty">Soil water at the wilting point, cm.</param>
+        /// <param name="waterFull">Soil water at field capacity, cm.</param>
+        /// <param name="remainingPET">PET left after snow and surface evaporation, cm.</param>
+        public static double ActualEvapotranspiration(double soilWater, double startSoilWater, double waterEmpty, double waterFull, double remainingPET)
+        {
+            double availableCapacity = waterFull - waterEmpty;
+            double availableNow = Math.Max(soilWater - waterEmpty, 0.0);
+            double monthInput = Math.Max(soilWater - startSoilWater, 0.0);
+            double aet;
+            if (monthInput >= remainingPET)
+                aet = remainingPET;
+            else
+            {
+                double stored = Math.Max(availableNow - monthInput, 0.0);
+                aet = monthInput + stored * (1.0 - Math.Exp(-(remainingPET - monthInput) / availableCapacity));
+            }
+            return Math.Max(Math.Min(aet, availableNow), 0.0);
+        }
+
+        /// <summary>
+        /// Base flow, cm: a share of the water above the wilting point, so that it never drains a soil below the wilting point.
+        /// </summary>
+        public static double BaseFlow(double soilWater, double waterEmpty, double baseFlowFraction)
+        {
+            return Math.Max(soilWater - waterEmpty, 0.0) * Math.Max(baseFlowFraction, 0.0);
+        }
+
         public static void Run(int year, int month, double liveBiomass, Site site, out double baseFlow, out double stormFlow, out double AET)
         {
 
@@ -63,6 +97,7 @@ namespace Landis.Extension.Succession.NECN
             double litterBiomass = (SiteVars.SurfaceStructural[site].Carbon + SiteVars.SurfaceMetabolic[site].Carbon) * 2.0;
             double deadBiomass = SiteVars.SurfaceDeadWood[site].Carbon / 0.47;
             double soilWater = SiteVars.SoilWater[site];
+            double startSoilWater = soilWater;  // soil water carried over from last month, before this month's rain and snowmelt
             //if(OtherData.CalibrateMode) 
             //    PlugIn.ModelCore.UI.WriteLine("    SoilWater:  Initial soil water = {0}", soilWater);
             double liquidSnowpack = SiteVars.LiquidSnowPack[site];
@@ -239,22 +274,15 @@ namespace Landis.Extension.Succession.NECN
                 //PlugIn.ModelCore.UI.WriteLine("Water Runs Off. stormflow={0}. soilWater = {1}", stormFlow, soilWater); //debug
             }
 
-            // Calculate actual evapotranspiration.  This equation is derived from the stand equation for calculating AET from PET
-            //  Bergström, 1992
-            double tempAET = 0.0;
-
-            if (soilWater - waterEmpty >= remainingPET)
-
-            {
-                tempAET = remainingPET;
-            }
-            else
-            {
-                //otherwise AET is limited by soil water
-                tempAET = Math.Min(remainingPET * ((soilWater - waterEmpty) / (waterFull - waterEmpty)), soilWater - waterEmpty);
-            }
-
-            tempAET = Math.Max(tempAET, 0.0);
+            // Calculate actual evapotranspiration with Thornthwaite-Mather drawdown (Thornthwaite and Mather 1955;
+            // as in TerraClimate, Abatzoglou et al. 2018). This month's water input (rain and snowmelt, less surface
+            // evaporation and storm flow) meets PET first. The rest of the demand draws on the plant-available water
+            // stored at the start of the month, at a rate proportional to how full the soil is, so that
+            // available water falls as stored * exp(-unmet PET / capacity).
+            // The earlier rule took the full remaining PET whenever available water was at least that large, and so
+            // kept transpiration at the potential rate until the soil was nearly empty; the soil then emptied in a
+            // single month. See WATER_BALANCE_CHANGES.md.
+            double tempAET = ActualEvapotranspiration(soilWater, startSoilWater, waterEmpty, waterFull, remainingPET);
 
             /*Here's the original equation from Bergstom (1992) HBV model: https://github.com/mxgiuliani00/hbv/blob/master/hbv_model.cpp
             It allows soil moisture to be drawn down to zero, with it becoming more difficult when soil moisture is below waterEmpty
@@ -281,7 +309,10 @@ namespace Landis.Extension.Succession.NECN
             availableWaterMin = Math.Max(soilWater - waterEmpty, 0.0); //minimum amount of water for the month, aside from baseflow
 
             //Leaching occurs. Drain baseflow fraction from soil water
-            baseFlow = soilWater * baseFlowFraction; //Calculate baseflow as proportion of remaining soil water; this can draw down soil water below PWP
+            // Base flow is a share of the water above the wilting point. It was a share of all soil water, which kept
+            // draining a soil already at or below the wilting point and left a deficit that autumn rain had to refill
+            // before plants could use any of it. See WATER_BALANCE_CHANGES.md.
+            baseFlow = BaseFlow(soilWater, waterEmpty, baseFlowFraction);
             baseFlow = Math.Max(baseFlow, 0.0); // make sure baseflow >= 0 
             soilWater = Math.Max(soilWater - baseFlow, 0.0);  //remove baseFlow from soil water
 
