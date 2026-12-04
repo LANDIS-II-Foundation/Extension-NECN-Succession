@@ -676,6 +676,8 @@ namespace Landis.Extension.Succession.NECN
             }
 
             double site_lai = SiteLAIContribution(cohort, site);
+            if (PlugIn.ModelCore.CurrentTime > 0 && CohortLAILog.IsLogged(site))
+                CohortLAILog.Write(cohort, site, lai, site_lai);
 
             if (Main.Month == 6)
                 //SiteVars.LAI[site] += lai; //Tracking LAI.

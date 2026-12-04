@@ -282,6 +282,7 @@ namespace Landis.Extension.Succession.NECN
         /// <summary>
         /// </summary>
         public bool SmokeModelOutputs { get; set; }
+        public string CohortLAILogSites { get; set; }
 
         //---------------------------------------------------------------------
         /// <summary>

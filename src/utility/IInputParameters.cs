@@ -53,6 +53,7 @@ namespace Landis.Extension.Succession.NECN
         bool OutputTemp { get; set; }
         bool WriteMeanSoilWaterMap { get; set; }  
         bool WritePETMap { get; set; }
+        string CohortLAILogSites { get; set; }
 
         bool WriteSpeciesDroughtMaps { get; set; }
 

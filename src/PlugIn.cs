@@ -190,6 +190,8 @@ namespace Landis.Extension.Succession.NECN
             Outputs.WritePrimaryLogFile(0);
             Outputs.WriteShortPrimaryLogFile(0);
 
+            CohortLAILog.Initialize(Parameters.CohortLAILogSites);
+
 
         }
 
@@ -237,6 +239,7 @@ namespace Landis.Extension.Succession.NECN
                 if (InputCommunityMapNames != null && ModelCore.CurrentTime % InputCommunityMapFrequency == 0)
                     Outputs.WriteCommunityMaps();
                 if(DroughtMortality.UseDrought)   Outputs.WriteDroughtSpeciesFile(PlugIn.ModelCore.CurrentTime);
+                CohortLAILog.Flush();
             }
 
         }
