@@ -733,7 +733,9 @@ namespace Landis.Extension.Succession.NECN
             // Math.Max guards against a stale site total (e.g., a cohort added since it was computed).
             double site_lai = maxlai * woodC / (klai + Math.Max(siteWoodC, woodC)) * seasonal_adjustment;
             
-            // Same special case as the cohort curve: MaxLAI = 0 makes LAI depend on foliage only. if (maxlai * woodC <= 0.0) site_lai = seasonal_adjustment;
+            // Same special case as the cohort curve: MaxLAI = 0 makes LAI depend on foliage only.
+            if (maxlai * woodC <= 0.0) site_lai = seasonal_adjustment;
+
             // Deciduous species have no leaves outside the growing season.
             
             if (SpeciesData.LeafLongevity[cohort.Species] <= 1.0 && (Main.Month > SpeciesData.FoliageDropMonth[cohort.Species] || Main.Month < 3)) 
