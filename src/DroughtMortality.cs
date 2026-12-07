@@ -351,7 +351,7 @@ namespace Landis.Extension.Succession.NECN
 
             // SF added meanSoilWater as variable to calculate volumetric water to compare to empirical sources
             // such as FluxNet or Climate Reference Network data. Actual end-of-month soil moisture is tracked in SoilWater.
-            double meanSoilWater = (waterMax + soilWater) / 2.0;
+            double meanSoilWater = SoilWater.MeanSoilWater(waterMax, soilWater, waterFull); // as in SoilWater.Run
             //PlugIn.ModelCore.UI.WriteLine("   availableWaterMax = {0}, soilWater = {1}", availableWaterMax, soilWater);
 
             // Compute the ratio of precipitation to PET

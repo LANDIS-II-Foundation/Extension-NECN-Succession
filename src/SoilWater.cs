@@ -61,6 +61,19 @@ namespace Landis.Extension.Succession.NECN
             return Math.Max(soilWater - waterEmpty, 0.0) * Math.Max(baseFlowFraction, 0.0);
         }
 
+        /// <summary>
+        /// Mean soil water of the month, cm: the mean of the highest soil water (after rain and snowmelt) and the
+        /// end-of-month soil water. The highest is counted up to field capacity only: water above field capacity
+        /// drains within days and leaves the soil by the end of the month, so it is not held through the month.
+        /// Without the cap, a month of heavy snowmelt gave a mean far above field capacity (even above what the soil
+        /// can hold at all), and the species moisture curves, which take this mean as volumetric soil water, read it
+        /// as waterlogged soil. See WATER_BALANCE_CHANGES.md.
+        /// </summary>
+        public static double MeanSoilWater(double waterMax, double soilWater, double waterFull)
+        {
+            return (Math.Min(waterMax, waterFull) + soilWater) / 2.0;
+        }
+
         public static void Run(int year, int month, double liveBiomass, Site site, out double baseFlow, out double stormFlow, out double AET)
         {
 
@@ -330,7 +343,8 @@ namespace Landis.Extension.Succession.NECN
 
             // SF added meanSoilWater as variable to calculate volumetric water to compare to empirical sources
             // such as FluxNet or Climate Reference Network data. Actual end-of-month soil moisture is tracked in SoilWater.
-            double meanSoilWater = (waterMax + soilWater) / 2.0;          
+            // Water above field capacity is not counted in the mean: it drains within the month (see MeanSoilWater).
+            double meanSoilWater = MeanSoilWater(waterMax, soilWater, waterFull);
             //PlugIn.ModelCore.UI.WriteLine("   availableWaterMax = {0}, availableWaterMin = {1}, soilWater = {2}", 
             //   availableWaterMax, availableWaterMin, soilWater);
 

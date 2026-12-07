@@ -1,4 +1,4 @@
-# Two changes to NECN's monthly water balance
+# Three changes to NECN's monthly water balance
 
 Branch `cohort-lai-output` (jameslamping/Extension-NECN-Succession), on
 mslucash/Extension-NECN-Succession master `1ef1aab`.
@@ -7,17 +7,22 @@ mslucash/Extension-NECN-Succession master `1ef1aab`.
 
 NECN's soil emptied too early in the summer: it transpired at the potential
 rate until the soil was nearly empty, then ran dry in a single month, and base
-flow kept draining water below the wilting point. Two changes to
-`SoilWater.Run` fix this:
+flow kept draining water below the wilting point. Its monthly mean soil water,
+which the species moisture curves read, also counted a month's whole snowmelt
+as if the soil held it all month. Three changes to `SoilWater.Run` fix this:
 
 1. **Actual evapotranspiration follows Thornthwaite-Mather drawdown.** Once
    the month's rain and snowmelt are used up, transpiration slows as the soil
    dries, instead of running at the full PET until the soil is empty.
 2. **Base flow drains only water above the wilting point.** Before, it took a
    share of all soil water, including water plants cannot use.
+3. **The monthly mean soil water counts water only up to field capacity.**
+   Before, a month of heavy snowmelt gave a mean far above field capacity,
+   even above what the soil can hold at all, and the moisture curves read it
+   as waterlogged soil.
 
 No input parameters are added or renamed, and existing scenarios run
-unchanged. The same two rules are used in the drought-mortality spin-up
+unchanged. The same three rules are used in the drought-mortality spin-up
 (`DroughtMortality.SpinUpWater`), which has its own copy of the water balance,
 so the spun-up CWD and soil-water history agree with the run that follows.
 
@@ -107,7 +112,75 @@ water (above the wilting point) that drains each month, not the share of all
 soil water. The same value drains less water than before. In the test below,
 about half the previous value matched the reference best.
 
-## Evidence
+## 3. Mean soil water of the month
+
+### Before
+
+```csharp
+waterMax = soilWater;                              // after rain, snowmelt and surface evaporation
+...
+double meanSoilWater = (waterMax + soilWater) / 2.0;   // soilWater here is the end of the month
+SiteVars.MonthlyMeanSoilWaterContent[site][Main.Month] = meanSoilWater / soilDepth;
+```
+
+### After
+
+```csharp
+// SoilWater.MeanSoilWater
+meanSoilWater = (Math.Min(waterMax, waterFull) + soilWater) / 2.0;
+```
+
+`MonthlyMeanSoilWaterContent` is the volumetric soil water that the
+four-parameter moisture curves (`MoistureCurve1`-`4`) are applied to, and
+`MeanSoilWater` feeds the ten-year soil water of drought mortality and the
+output maps. `waterMax` is the soil water after the whole month's rain and
+snowmelt are added at once, before anything drains. In a snowmelt month it can
+be several times field capacity. The end-of-month soil water is never above
+field capacity, because the surplus leaves as base flow, but the mean of the
+two was not capped.
+
+On the Mount Rainier landscape, the mean reached 0.72 in May at Cayuse Pass,
+where field capacity is 0.21 and a sandy soil holds about 0.45 even when
+saturated. Its highest value anywhere was 1.03. With the moisture curves in
+common use, for example `0.07 / 0.36 / 0.5 / 100` for Douglas-fir, growth then
+fell to about a quarter in April and May, and to zero for lodgepole pine,
+in the months when the soil is wettest and trees grow most.
+
+Water above field capacity is gravitational water. It drains in days, so it is
+not held through the month, and the end-of-month balance already treats it
+that way. Capping the high point of the mean at field capacity makes the mean
+agree with the balance. Nothing else in the water balance changes: AET, base
+flow, storm flow and the end-of-month soil water are computed as before.
+`PlantAvailableWater` and the available-water / PET ratio, which drive the
+anaerobic effect on decomposition, still count the surplus, so waterlogging
+there is unchanged.
+
+**Evidence.** Three SNOTEL stations inside the landscape measure soil
+moisture at 5, 20 and 51 cm: Burnt Mountain (2004-2023), Cayuse Pass and
+Paradise (2011-2023). NECN was run for each station's ecoregion with daily
+gridMET weather; SMAP Level 4 root-zone soil moisture (9 km, 2016-2021) is
+shown for comparison.
+
+| Correlation with the measured monthly series | Before | After | SMAP |
+|---|---|---|---|
+| Burnt Mountain | 0.63 | 0.66 | 0.82 |
+| Cayuse Pass | 0.56 | 0.80 | 0.84 |
+| Paradise | 0.56 | 0.78 | 0.77 |
+
+The measured soil stays near its wettest from November to June under the
+snow, and is driest in August. Before the change, NECN's spring spike
+stretched its seasonal range, so winter and July looked drier than measured.
+After it, NECN follows the measured shape: wet from autumn to June, drying in
+July and lowest in August. At 95 sites across the landscape, the median
+correlation with SMAP rose from 0.73 to 0.78.
+
+**Still open.** Year-to-year differences in summer soil water (dry against wet
+summers, July to September) agree poorly with the stations: correlation
+0.11-0.44, against 0.77-0.84 for SMAP. The likely causes are the monthly
+snowmelt rule and the ecoregion-averaged weather. This change does not
+address them.
+
+## Evidence (changes 1 and 2)
 
 Mount Rainier landscape (MORA), 8 largest climate regions, typical soil of
 each, single-cell runs 1991-2020 with daily gridMET weather. The comparison is
@@ -166,6 +239,9 @@ Everything downstream of monthly soil water and AET:
   and the available-water / PET ratio.
 - **Leaching.** Less base flow in dry months means less mineral N leaving in
   stream flow.
+- **Moisture curves (change 3).** Growth is no longer cut in snowmelt months.
+  Curves calibrated against the old mean, and MaximumANPP values raised to
+  make up for the spring cut, should be checked.
 
 ## Possible ways to propose it upstream
 
@@ -174,7 +250,7 @@ Everything downstream of monthly soil water and AET:
   need a larger `BaseFlowFraction`.
 - **Behind a keyword**, if the maintainers prefer the old behaviour by
   default. For example `WaterBalanceMethod  ThornthwaiteMather` (or
-  `Original`) in the NECN input file, read by `InputParameterParser`. The two
+  `Original`) in the NECN input file, read by `InputParameterParser`. The
   helpers make this a one-line switch in each of the two places.
 - **Relation to the Foundation's `evapotranspiration` branch.** That branch
   (Katie McQuillan's transpiration revision, still marked TODO) rewrites the
@@ -184,9 +260,9 @@ Everything downstream of monthly soil water and AET:
 
 ## Files
 
-- `src/SoilWater.cs`: new `ActualEvapotranspiration` and `BaseFlow` helpers;
-  `Run` uses both and records `startSoilWater`.
-- `src/DroughtMortality.cs`: `SpinUpWater` uses the same two helpers.
+- `src/SoilWater.cs`: new `ActualEvapotranspiration`, `BaseFlow` and
+  `MeanSoilWater` helpers; `Run` uses all three and records `startSoilWater`.
+- `src/DroughtMortality.cs`: `SpinUpWater` uses the same three helpers.
 
 ## References
 
