@@ -264,6 +264,15 @@ namespace Landis.Extension.Succession.NECN
             else
                 parameters.WritePETMap = false;
 
+            // Optional: a file of sites (Row Column) whose cohorts' LAI is logged each July
+            InputVar<string> laiSites = new InputVar<string>("CohortLAILogSites");
+            if (ReadOptionalVar(laiSites))
+            {
+                if (!System.IO.File.Exists(laiSites.Value))
+                    throw new InputValueException(laiSites.Value, "The file {0} named by CohortLAILogSites does not exist", laiSites.Value);
+                parameters.CohortLAILogSites = laiSites.Value;
+            }
+
             InputVar<string> wt = new InputVar<string>("WaterDecayFunction");
             ReadVar(wt);
             parameters.WType = WParse(wt.Value);

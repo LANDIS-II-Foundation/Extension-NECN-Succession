@@ -170,6 +170,7 @@ namespace Landis.Extension.Succession.NECN
             IEcoregion ecoregion = PlugIn.ModelCore.Ecoregion[site];
                        
             double soilWater = SiteVars.SoilWater[site];
+            double startSoilWater = soilWater;  // soil water carried over from last month
             //if (OtherData.CalibrateMode)
             //    PlugIn.ModelCore.UI.WriteLine("    SoilWater:  Initial soil water = {0}", soilWater);
             double liquidSnowpack = SiteVars.LiquidSnowPack[site];
@@ -322,20 +323,8 @@ namespace Landis.Extension.Succession.NECN
                 //PlugIn.ModelCore.UI.WriteLine("Water Runs Off. stormflow={0}. soilWater = {1}", stormFlow, soilWater); //debug
             }
 
-            // Calculate actual evapotranspiration.  This equation is derived from the stand equation for calculating AET from PET
-            //  Bergström, 1992
-            double tempAET = 0.0;
-
-            if (soilWater - waterEmpty >= remainingPET)
-
-            {
-                tempAET = remainingPET;
-            }
-            else
-            {
-                //otherwise AET is limited by soil water
-                tempAET = Math.Min(remainingPET * ((soilWater - waterEmpty) / (waterFull - waterEmpty)), soilWater - waterEmpty);
-            }
+            // Calculate actual evapotranspiration with the same rule as SoilWater.Run: Thornthwaite-Mather drawdown (see WATER_BALANCE_CHANGES.md)
+            double tempAET = SoilWater.ActualEvapotranspiration(soilWater, startSoilWater, waterEmpty, waterFull, remainingPET);
 
             //PlugIn.ModelCore.UI.WriteLine("Month={0}, soilWater = {1}, waterEmpty = {2}, waterFull = {3}.", month, soilWater, waterFull, waterEmpty);
             //Subtract ET from soil water content
@@ -345,11 +334,8 @@ namespace Landis.Extension.Succession.NECN
             //PlugIn.ModelCore.UI.WriteLine("tempAET = {0}, AET = {1}, remainingPET = {2}, soilWater = {3}", 
             //    tempAET, AET, remainingPET, soilWater); //debug
 
-            //Water above permanent wilting point can be drained by baseflow; otherwise, baseflow does not occur
-            //double remainingWater = Math.Max(soilWater - waterEmpty, 0.0);
-
             //Leaching occurs. Drain baseflow fraction from soil water
-            baseFlow = soilWater * baseFlowFraction; //Calculate baseflow as proportion of remaining soil water; this can draw down soil water below PWP
+            baseFlow = SoilWater.BaseFlow(soilWater, waterEmpty, baseFlowFraction); // share of the water above the wilting point, as in SoilWater.Run
             baseFlow = Math.Max(baseFlow, 0.0); // make sure baseflow >= 0 
             soilWater = Math.Max(soilWater - baseFlow, 0.0);  //remove baseFlow from soil water
 
@@ -365,7 +351,7 @@ namespace Landis.Extension.Succession.NECN
 
             // SF added meanSoilWater as variable to calculate volumetric water to compare to empirical sources
             // such as FluxNet or Climate Reference Network data. Actual end-of-month soil moisture is tracked in SoilWater.
-            double meanSoilWater = (waterMax + soilWater) / 2.0;
+            double meanSoilWater = SoilWater.MeanSoilWater(waterMax, soilWater, waterFull); // as in SoilWater.Run
             //PlugIn.ModelCore.UI.WriteLine("   availableWaterMax = {0}, soilWater = {1}", availableWaterMax, soilWater);
 
             // Compute the ratio of precipitation to PET
